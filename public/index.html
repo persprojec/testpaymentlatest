@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Dynamic UPI Payment</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet" />
+  <style>
+    :root{
+      --card-bg: rgba(255,255,255,0.08);
+      --card-border: rgba(255,255,255,0.18);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --brand: #6366f1;
+      --danger: #ef4444;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --gray: #94a3b8;
+    }
+    *{ box-sizing:border-box }
+    html,body{ height:100% }
+    body{
+      margin:0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+      color:var(--text);
+      background: linear-gradient(-45deg,#0f172a,#1e293b,#0b132b,#1b2a41);
+      background-size:300% 300%;
+      animation:bgShift 18s ease infinite;
+      display:grid;
+      place-items:center;
+      padding: clamp(12px, 4vw, 40px);
+    }
+    @keyframes bgShift{ 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+    .card{
+      width:100%; max-width: clamp(340px, 92vw, 880px);
+      background:var(--card-bg); border:1px solid var(--card-border);
+      border-radius: 20px; padding: clamp(16px, 3vw, 28px);
+      backdrop-filter: blur(10px); box-shadow: 0 10px 40px rgba(0,0,0,.25);
+    }
+    h1{ margin:0 0 6px; font-size: clamp(22px, 3.4vw, 32px); font-weight:800; letter-spacing:.2px; line-height:1.15; }
+    p.sub{ margin:0 0 clamp(14px, 2.4vw, 20px); color:var(--muted); font-size: clamp(13px, 1.6vw, 16px); }
+
+    .row{ display:grid; grid-template-columns: 1fr auto; gap: 12px; margin: 12px 0 clamp(14px, 2.4vw, 20px); }
+    @media (max-width: 520px){ .row{ grid-template-columns: 1fr; } }
+    .input{
+      width:100%; border-radius:12px; padding: clamp(12px,2.5vw,14px) clamp(14px,2.8vw,16px);
+      border:1px solid var(--card-border); background: rgba(255,255,255,.06);
+      color:var(--text); outline:none; font-size: clamp(15px,2.5vw,16px); transition:border .2s, box-shadow .2s;
+      appearance:none;
+    }
+    .input:focus{ border-color: rgba(255,255,255,.4); box-shadow: 0 0 0 4px rgba(99,102,241,.18); }
+    .btn{
+      border:none; border-radius:12px;
+      padding: clamp(12px,2.5vw,14px) clamp(16px,3vw,18px);
+      background: linear-gradient(135deg, var(--brand), #7c3aed);
+      color:white; font-weight:700; letter-spacing:.2px; cursor:pointer;
+      transition: transform .08s, box-shadow .2s, opacity .2s;
+      box-shadow: 0 10px 20px rgba(99,102,241,.25);
+      font-size: clamp(14px, 2.4vw, 16px);
+    }
+    .btn.secondary{
+      background: rgba(255,255,255,.08);
+      box-shadow:none; border:1px solid var(--card-border);
+    }
+    .btn:active{ transform: translateY(1px) }
+    .btn[disabled]{ opacity:.6; cursor:not-allowed }
+
+    .qrWrap{ display:grid; justify-items:center; gap: clamp(8px, 1.6vw, 12px); }
+    .qr, .animBox{
+      width: clamp(180px, 48vw, 320px); height: clamp(180px, 48vw, 320px);
+      border-radius: 16px; overflow: hidden; background: rgba(255,255,255,.06);
+      border: 1px solid var(--card-border); display: grid; place-items: center;
+    }
+    .qr img{ width:100%; height:100%; object-fit:contain; display:block }
+
+    .info{ display:grid; gap:6px; justify-items:center; margin-top:2px; margin-bottom:4px; text-align:center; font-size:clamp(13px,1.8vw,15px); }
+    .amount { font-weight: 800; color: var(--text); }
+    .status { font-weight: 700; color: var(--text); }
+    .status-value{ margin-left: 4px; }
+    .status-value.pending { color: var(--yellow); }
+    .status-value.success { color: var(--green); }
+    .status-value.failed { color: var(--danger); }
+    .status-value.expired, .status-value.cancelled { color: var(--gray); }
+
+    .pills{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top: 4px; }
+    .pill{
+      color:var(--muted); font-size: clamp(12px, 1.8vw, 14px);
+      background: rgba(255,255,255,.06); border: 1px solid var(--card-border);
+      padding: 6px 12px; border-radius: 999px; line-height:1; display:inline-flex; align-items:center; gap:8px;
+    }
+    .pill.danger{ color:#fff; background: rgba(239,68,68,.15); border-color: rgba(239,68,68,.35); cursor:pointer; user-select:none; }
+    .pill.danger:active{ transform: translateY(1px) }
+    .hidden{ display:none !important; }
+    dotlottie-player{ width:100%; height:100%; }
+  </style>
+
+  <script type="module" src="https://unpkg.com/@dotlottie/player-component@latest/dist/dotlottie-player.mjs"></script>
+</head>
+<body>
+  <div class="card">
+    <h1>Dynamic UPI Payment</h1>
+    <p id="subtitle" class="sub">Enter an amount. We’ll generate a payment QR with a unique comment and watch for it in real-time.</p>
+
+    <div class="row" id="amountRow">
+      <input id="amount" class="input" type="number" inputmode="numeric" min="1" step="1" placeholder="Enter amount (₹)" />
+      <button id="create" class="btn">Create Payment</button>
+    </div>
+
+    <div id="payArea" class="hidden">
+      <div class="qrWrap">
+        <div id="qrHolder" class="qr">
+          <img id="qr" alt="UPI QR" />
+        </div>
+
+        <div id="animHolder" class="animBox hidden"></div>
+
+        <button id="downloadQrBtn" class="btn secondary hidden">Download QR Code</button>
+
+        <div class="info">
+          <div id="amountInfo" class="amount">Amount: ₹0</div>
+          <div class="status">Status: <span id="statusValue" class="status-value pending">Pending</span></div>
+        </div>
+
+        <div id="pillsRow" class="pills">
+          <span class="pill">Pay within: <span id="timeLeft" style="margin-left:6px">10:00</span></span>
+          <span id="cancelBtn" class="pill danger">Cancel</span>
+        </div>
+
+        <button id="downloadBtn" class="btn hidden">Download Invoice</button>
+      </div>
+    </div>
+
+    <audio id="successSound" src="/success.mp3" preload="auto"></audio>
+    <audio id="failedSound"  src="/failed.mp3"  preload="auto"></audio>
+  </div>
+
+  <script>
+    const btn = document.getElementById('create');
+    const amountEl = document.getElementById('amount');
+    const amountRow = document.getElementById('amountRow');
+    const subtitleEl = document.getElementById('subtitle');
+    const payArea = document.getElementById('payArea');
+    const qrImg = document.getElementById('qr');
+    const qrHolder = document.getElementById('qrHolder');
+    const animHolder = document.getElementById('animHolder');
+
+    const downloadQrBtn = document.getElementById('downloadQrBtn');
+    const amountInfo = document.getElementById('amountInfo');
+    const statusValue = document.getElementById('statusValue');
+
+    const pillsRow = document.getElementById('pillsRow');
+    const timeLeftEl = document.getElementById('timeLeft');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const successSound = document.getElementById('successSound');
+    const failedSound  = document.getElementById('failedSound');
+
+    // Session persistence
+    const STORAGE_KEY = 'paymentSessionV1';
+
+    let serverBootId = null;   // from /api/boot
+    let sessionId = null;
+    let expiresAt = 0;
+    let pollEvery = 5;
+    let timerId = null;
+    let uiTickId = null;
+    let lastDetails = null;
+    let animLoopTimeout = null;
+
+    const LOOP_DELAY_MS = 1000;
+
+    async function fetchBootId(){
+      try{
+        const r = await fetch('/api/boot');
+        if(!r.ok) return null;
+        const j = await r.json();
+        serverBootId = j.bootId || null;
+        return serverBootId;
+      }catch{ return null; }
+    }
+
+    function saveSession(payload){
+      try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload)); } catch {}
+    }
+    function loadSession(){
+      try {
+        const raw = sessionStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch { return null; }
+    }
+    function clearSession(){
+      try { sessionStorage.removeItem(STORAGE_KEY); } catch {}
+    }
+
+    function clearAnimLoop(){ if (animLoopTimeout) { clearTimeout(animLoopTimeout); animLoopTimeout = null; } }
+
+    function fmtMMSS(ms){
+      const s = Math.max(0, Math.floor(ms/1000));
+      const mm = String(Math.floor(s/60)).padStart(2,'0');
+      const ss = String(s%60).padStart(2,'0');
+      return `${mm}:${ss}`;
+    }
+    function formatISTParts(ts){
+      const d = new Date(ts);
+      const opts = { timeZone: 'Asia/Kolkata', year:'numeric', month:'long', day:'2-digit' };
+      const parts = new Intl.DateTimeFormat('en-IN', opts).formatToParts(d).reduce((a,p)=> (a[p.type]=p.value,a),{});
+      const dateStr = `${parts.day}, ${parts.month}, ${parts.year}`;
+      const tOpts = { timeZone:'Asia/Kolkata', hour:'numeric', minute:'2-digit', hour12:true };
+      const timeStr = new Intl.DateTimeFormat('en-IN', tOpts).format(d).replace(' ','');
+      return { dateStr, timeStr: `${timeStr} IN IST` };
+    }
+
+    function setStatus(status){
+      statusValue.className = 'status-value';
+      let label = status;
+      switch(status){
+        case 'PENDING': statusValue.classList.add('pending'); label='Pending'; break;
+        case 'SUCCESS': statusValue.classList.add('success'); label='Success'; break;
+        case 'FAILED': statusValue.classList.add('failed'); label='Failed'; break;
+        case 'EXPIRED': statusValue.classList.add('expired'); label='Expired'; break;
+        case 'CANCELLED': statusValue.classList.add('cancelled'); label='Cancelled'; break;
+      }
+      statusValue.textContent = label;
+    }
+
+    function showQR(){
+      clearAnimLoop();
+      animHolder.classList.add('hidden');
+      animHolder.innerHTML = "";
+      qrHolder.classList.remove('hidden');
+      downloadQrBtn.classList.remove('hidden');
+    }
+
+    function showResult(kind){ // "success" | "failed"
+      clearAnimLoop();
+      qrHolder.classList.add('hidden');
+      downloadQrBtn.classList.add('hidden');
+      animHolder.classList.remove('hidden');
+      animHolder.innerHTML = "";
+
+      const player = document.createElement('dotlottie-player');
+      player.setAttribute('src', kind === "success" ? "/success.lottie" : "/failed.lottie");
+      player.setAttribute('autoplay', '');
+      animHolder.appendChild(player);
+
+      const scheduleLoop = () => {
+        clearAnimLoop();
+        animLoopTimeout = setTimeout(() => { try{ player.seek(0); player.play(); }catch{} }, LOOP_DELAY_MS);
+      };
+      player.addEventListener('complete', scheduleLoop);
+      player.addEventListener('ended', scheduleLoop);
+
+      const snd = kind === "success" ? successSound : failedSound;
+      snd.currentTime = 0; snd.play().catch(()=>{});
+
+      subtitleEl.textContent = kind === "success" ? "Payment successful." : "Payment failed (amount mismatch).";
+      pillsRow.classList.add('hidden');
+      setStatus(kind === "success" ? 'SUCCESS' : 'FAILED');
+      if (kind === "success") downloadBtn.classList.remove('hidden'); else downloadBtn.classList.add('hidden');
+
+      clearSession();
+    }
+
+    async function createPayment(){
+      const amount = Number(amountEl.value);
+      if(!amount || amount <= 0){ alert("Please enter a valid amount (₹1 or more)."); return; }
+      btn.disabled = true;
+      try{
+        const res = await fetch("/api/session", {
+          method:"POST", headers:{ "Content-Type":"application/json" },
+          body: JSON.stringify({ amount })
+        });
+        if(!res.ok) throw new Error("Failed to create payment");
+        const data = await res.json();
+        sessionId = data.sessionId; expiresAt = data.expiresAt; pollEvery = data.pollEverySeconds || 5;
+
+        amountInfo.textContent = `Amount: ₹${amount}`;
+        setStatus('PENDING');
+
+        // persist with server boot id
+        saveSession({ bootId: data.bootId, sessionId, expiresAt, pollEvery, qrDataUrl: data.qrDataUrl, amount });
+
+        qrImg.src = data.qrDataUrl; showQR();
+        payArea.classList.remove('hidden'); amountRow.style.display = "none";
+        subtitleEl.textContent = "Scan below QR code for payment using UPI Payment Apps.";
+        pillsRow.classList.remove('hidden'); downloadBtn.classList.add('hidden');
+
+        if(timerId) clearInterval(timerId); if(uiTickId) cancelAnimationFrame(uiTickId);
+        pollStatus(); timerId = setInterval(pollStatus, pollEvery * 1000); uiTick();
+      }catch(e){ console.error(e); alert("Could not start payment session."); }
+      finally{ btn.disabled = false; }
+    }
+
+    async function pollStatus(){
+      if(!sessionId) return;
+      try{
+        const res = await fetch(`/api/status/${sessionId}`);
+        if(!res.ok) {
+          if (res.status === 404) {
+            // Server restarted or session not found
+            subtitleEl.textContent = "Payment session expired.";
+            setStatus('EXPIRED');
+            qrHolder.classList.add('hidden');
+            downloadQrBtn.classList.add('hidden');
+            pillsRow.classList.add('hidden');
+            clearSession();
+            if (timerId) clearInterval(timerId);
+          }
+          return;
+        }
+        const data = await res.json();
+
+        if (data.details) lastDetails = data.details;
+
+        if (data.status === "SUCCESS") {
+          clearInterval(timerId); showResult("success");
+        } else if (data.status === "FAILED") {
+          clearInterval(timerId); showResult("failed");
+        } else if (data.status === "EXPIRED" || data.status === "CANCELLED") {
+          clearInterval(timerId);
+          subtitleEl.textContent = data.status === "EXPIRED" ? "Payment session expired." : "Payment cancelled.";
+          pillsRow.classList.add('hidden'); setStatus(data.status);
+          qrHolder.classList.add('hidden'); downloadQrBtn.classList.add('hidden');
+          clearSession();
+        } else {
+          setStatus('PENDING');
+        }
+      }catch(_){}
+    }
+
+    function uiTick(){
+      const now = Date.now();
+      const remain = Math.max(0, expiresAt - now);
+      timeLeftEl.textContent = fmtMMSS(remain);
+      if (remain <= 0) {
+        qrHolder.classList.add('hidden'); downloadQrBtn.classList.add('hidden');
+        clearSession();
+      } else {
+        uiTickId = requestAnimationFrame(uiTick);
+      }
+    }
+
+    async function cancelPayment(){
+      if(!sessionId) return;
+      try{
+        if(timerId) clearInterval(timerId); if(uiTickId) cancelAnimationFrame(uiTickId); clearAnimLoop();
+        await fetch(`/api/cancel/${sessionId}`, { method:"POST" });
+        subtitleEl.textContent = "Payment cancelled."; timeLeftEl.textContent = "00:00";
+        pillsRow.classList.add('hidden'); sessionId = null; setStatus('CANCELLED'); clearSession();
+        qrHolder.classList.add('hidden'); downloadQrBtn.classList.add('hidden');
+      }catch(e){
+        subtitleEl.textContent = "Payment cancelled."; timeLeftEl.textContent = "00:00";
+        pillsRow.classList.add('hidden'); sessionId = null; setStatus('CANCELLED'); clearSession();
+        qrHolder.classList.add('hidden'); downloadQrBtn.classList.add('hidden');
+      }
+    }
+
+    function buildInvoiceText(details){
+      const utr = details?.utr || "UNKNOWN";
+      const payerName = details?.payerName || "UNKNOWN";
+      const payerVpa  = details?.payerVpa  || "UNKNOWN";
+      const amount    = details?.amount ?? "UNKNOWN";
+      const ts        = details?.timestamp || Date.now();
+      const { dateStr, timeStr } = formatISTParts(ts);
+      return `
+            MAGICAL DEVELOPERS                  
+<------------------------------------------------->
+             PAYMENT INVOICE                     
+                                              
+ PAYER NAME: ${payerName}
+ UPI ID: ${payerVpa}
+ AMOUNT: ${amount}
+ ORDER ID: ${utr}
+ DATE: ${dateStr}
+ TIME: ${timeStr}
+<------------------------------------------------->
+                THANK YOU                      
+<------------------------------------------------->
+`.replace(/\n$/, "");
+    }
+
+    function downloadInvoice(){
+      if (!lastDetails || !lastDetails.utr) { alert("Invoice details not available yet."); return; }
+      const txt = buildInvoiceText(lastDetails);
+      const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `Invoice-${lastDetails.utr}.txt`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    }
+
+    function downloadQr(){
+      if (!qrImg?.src) return;
+      const a = document.createElement('a');
+      a.href = qrImg.src;
+      a.download = `upi-qr.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    // === Restore on load with bootId guard ===
+    (async function restoreIfAny(){
+      await fetchBootId(); // get current server boot id
+      const saved = loadSession();
+      if (!saved) return;
+      if (!serverBootId || saved.bootId !== serverBootId) {
+        // server restarted or mismatch; don't restore
+        clearSession();
+        return;
+      }
+      const now = Date.now();
+      if (!saved.sessionId || !saved.expiresAt || saved.expiresAt <= now) { clearSession(); return; }
+
+      sessionId = saved.sessionId; expiresAt = saved.expiresAt; pollEvery = saved.pollEvery || 5;
+
+      amountInfo.textContent = `Amount: ₹${saved.amount ?? 0}`;
+      setStatus('PENDING');
+
+      qrImg.src = saved.qrDataUrl || ""; showQR();
+      payArea.classList.remove('hidden'); amountRow.style.display = "none";
+      subtitleEl.textContent = "Scan below QR code for payment using UPI Payment Apps.";
+      pillsRow.classList.remove('hidden'); downloadBtn.classList.add('hidden');
+
+      if(timerId) clearInterval(timerId); if(uiTickId) cancelAnimationFrame(uiTickId);
+      pollStatus(); timerId = setInterval(pollStatus, pollEvery * 1000); uiTick();
+    })();
+
+    btn.addEventListener('click', createPayment);
+    amountEl.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ createPayment(); }});
+    cancelBtn.addEventListener('click', cancelPayment);
+    downloadBtn.addEventListener('click', downloadInvoice);
+    downloadQrBtn.addEventListener('click', downloadQr);
+  </script>
+</body>
+</html>
